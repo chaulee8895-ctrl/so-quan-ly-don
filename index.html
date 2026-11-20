@@ -833,7 +833,7 @@ function openRow(n){
   $('#dSame').onclick=function(){closeDrawer();S.f.q=r.name;$('#gq').value=r.name;show('list');renderList()};
 }
 function nextStt(){var mx=0;S.rows.slice(-40).forEach(function(r){if(r.stt>mx)mx=r.stt});return mx+1}
-var APP_VER='39 · 20/11/2026';
+var APP_VER='40 · 20/11/2026';
 function toISO(x){x=String(x||'').trim();if(/^\d{4}-\d{2}-\d{2}$/.test(x))return x;var m=x.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2}|\d{4})$/);if(!m)return '';var y=m[3].length===2?'20'+m[3]:m[3],mo=+m[2],da=+m[1];if(mo<1||mo>12||da<1||da>31)return '';return y+'-'+pad(mo)+'-'+pad(da)}
 function whoList(){var a=((S.boot&&S.boot.handlers)||[]).map(function(x){return x.h});return uniq(a.concat(S.rows.map(function(x){return x.who})).filter(function(x){return x&&x!=='(Chưa ghi)'}))}
 function ksvOpts(cur){var hs=(S.boot&&S.boot.handlers)||[],seen={},o='<option value="">— Chưa phân công —</option>';cur=String(cur||'').trim();
@@ -959,7 +959,8 @@ async function ensurePhieu0(){
   try{
     var html=await phieuSrc();
     var dk='<script>('+dmyKit.toString()+')(window,document,null)<'+'/script>';
-    var head=dk+'<script>try{if(!'+LOCAL+'&&window.top!==window.self)window.showDirectoryPicker=undefined;}catch(e){}try{window.localStorage.getItem("t")}catch(e){var _m={};Object.defineProperty(window,"localStorage",{value:{getItem:function(k){return k in _m?_m[k]:null},setItem:function(k,v){_m[k]=String(v)},removeItem:function(k){delete _m[k]},clear:function(){_m={}}}})}'+'<'+'/script>';
+    var kvs='<script>('+kvKit.toString()+')(window,document,["#diachi",".pp-diachi"],true)<'+'/script>';
+    var head=dk+kvs+'<script>try{if(!'+LOCAL+'&&window.top!==window.self)window.showDirectoryPicker=undefined;}catch(e){}try{window.localStorage.getItem("t")}catch(e){var _m={};Object.defineProperty(window,"localStorage",{value:{getItem:function(k){return k in _m?_m[k]:null},setItem:function(k,v){_m[k]=String(v)},removeItem:function(k){delete _m[k]},clear:function(){_m={}}}})}'+'<'+'/script>';
     var boot='<script>(function(){var P=(window.opener&&window.opener!==window)?window.opener:parent,solo=(window.top===window.self)||'+LOCAL+';function sv(id,v){var e=document.getElementById(id);if(!e)return;e.value=v==null?"":v;["input","change"].forEach(function(t){e.dispatchEvent(new Event(t,{bubbles:true}))})}'
      +'window.addEventListener("message",function(ev){var d=ev.data||{};if(d.type==="gqd-prefill"&&d.data){var x=d.data;sv("danhxung",x.danhxung);sv("hoten",x.hoten);sv("diachi",x.diachi);sv("ngaynhan",x.ngaynhan);sv("donghingay",x.donghingay);sv("noidung",x.noidung);}});'
      +'var b=document.createElement("button");b.textContent="↩ Cập nhật vào sổ";b.style.cssText="position:fixed;right:14px;bottom:14px;z-index:9999;background:#0f766e;color:#fff;border:0;border-radius:10px;padding:10px 14px;font:600 13px Segoe UI,sans-serif;cursor:pointer;box-shadow:0 4px 16px rgba(0,0,0,.3)";'
@@ -1321,13 +1322,51 @@ function userForm(u){
 /* ============ Ô NGÀY dd/mm/yyyy (thay cho ô ngày mặc định của trình duyệt) ============ */
 /* Sửa công cụ Tạo phiếu khi nạp vào app: ô "Địa chỉ liên hệ (nếu khác)" -> "Số điện thoại" */
 function patchPhieu(h){
-  h=h.replace(/<label>\s*Địa chỉ liên hệ\s*\(nếu khác\)\s*<\/label>\s*<input([^>]*)id="lienhe"([^>]*)>/,'<label>Số điện thoại</label><input type="tel" inputmode="tel" id="lienhe" placeholder="VD: 0912 345 678" autocomplete="off">');
+  h=h.replace(/<label>\s*Địa chỉ liên hệ\s*\(nếu khác\)\s*<\/label>\s*<input([^>]*)id="lienhe"([^>]*)>/,'<label>Số điện thoại</label><input type="text" inputmode="tel" id="lienhe" placeholder="VD: 0912 345 678" autocomplete="off">');
   ['tbKinhGui','luKinhGui'].forEach(function(fn){var a=h.indexOf('function '+fn+'(');if(a<0)return;var b=h.indexOf('return "Kính gửi:',a);if(b<0||b-a>800)return;
     h=h.slice(0,a)+h.slice(a,b).replace(/if\s*\(\s*p\.lienhe\s*\)\s*s\s*\+=\s*" \(địa chỉ liên hệ: "\s*\+\s*p\.lienhe\s*\+\s*"\)";/,'')+h.slice(b)});
   h=h.replace(/" \(địa chỉ liên hệ: "\s*\+\s*(\w+)\.lienhe\s*\+\s*"\)"/g,'", số điện thoại: "+$1.lienhe');
   h=h.replace(/\["lienhe",(\s*)"Địa chỉ liên hệ"\]/,'["lienhe",$1"Số điện thoại"]');
   h=h.replace(/- lienhe: [^"\\]*/,'- lienhe: số điện thoại của chính người đó ghi trong đơn (giữ nguyên các chữ số), không có thì rỗng.');
   return h}
+/* Gợi ý VKSND / TAND khu vực theo xã, phường (Hải Phòng) */
+function kvKit(W,D,SEL,FILL){
+ var NEW=[["Thủy Nguyên","Thiên Hương","Hòa Bình","Nam Triệu","Bạch Đằng","Lưu Kiếm","Lê Ích Mộc","Việt Khê"],["An Dương","An Hải","An Phong","An Hưng","An Khánh","An Quang","An Trường","An Lão"],["Hồng Bàng","Hồng An","Ngô Quyền","Gia Viên"],["Hải An","Đông Hải","Cát Hải","Bạch Long Vĩ"],["Lê Chân","An Biên","Kiến An","Phù Liễn"],["Nam Đồ Sơn","Đồ Sơn","Hưng Đạo","Dương Kinh","Kiến Thụy","Kiến Minh","Kiến Hải","Kiến Hưng","Nghi Dương"],["Quyết Thắng","Tiên Lãng","Tân Minh","Tiên Minh","Chấn Hưng","Hùng Thắng","Vĩnh Bảo","Nguyễn Bỉnh Khiêm","Vĩnh Am","Vĩnh Hải","Vĩnh Hòa","Vĩnh Thịnh","Vĩnh Thuận"],["Hải Dương","Lê Thanh Nghị","Thành Đông","Nam Đồng","Tân Hưng","Thạch Khôi","Ái Quốc","Thanh Hà","Hà Tây","Hà Bắc","Hà Nam","Hà Đông"],["Chu Văn An","Chí Linh","Trần Hưng Đạo","Nguyễn Trãi","Trần Nhân Tông","Lê Đại Hành","Nam Sách","Thái Tân","Hợp Tiến","Trần Phú","An Phú"],["Kinh Môn","Nguyễn Đại Năng","Trần Liễu","Bắc An Phụ","Phạm Sư Mạnh","Nhị Chiểu","Nam An Phụ","Phú Thái","Lai Khê","An Thành","Kim Thành"],["Gia Lộc","Yết Kiêu","Gia Phúc","Trường Tân","Tứ Kỳ","Tân Kỳ","Đại Sơn","Chí Minh","Lạc Phượng","Nguyên Giáp"],["Việt Hòa","Cẩm Giang","Tuệ Tĩnh","Mao Điền","Cẩm Giàng","Kẻ Sặt","Bình Giang","Đường An","Thượng Hồng","Tứ Minh"],["Ninh Giang","Vĩnh Lại","Khúc Thừa Dụ","Tân An","Hồng Châu","Thanh Miện","Bắc Thanh Miện","Hải Hưng","Nguyễn Lương Bằng","Nam Thanh Miện"]];
+ var OLD=[["Thủy Nguyên"],["An Dương","An Lão"],["Ngô Quyền","Hồng Bàng"],["Bạch Long Vĩ","Cát Hải","Hải An"],["Kiến An","Lê Chân"],["Dương Kinh","Kiến Thụy","Đồ Sơn"],["Tiên Lãng","Vĩnh Bảo"],["Hải Dương","Thanh Hà"],["Nam Sách","Chí Linh"],["Kim Thành","Kinh Môn"],["Gia Lộc","Tứ Kỳ"],["Bình Giang","Cẩm Giàng"],["Thanh Miện","Ninh Giang"]];
+ var na=function(s){return String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/đ/g,'d').replace(/Đ/g,'D').toLowerCase().replace(/\s+/g,' ')};
+ var esc=function(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})};
+ var L=[];NEW.forEach(function(a,i){a.forEach(function(n){L.push({n:n,k:na(n),kv:i+1,old:false})})});
+ var LO=[];OLD.forEach(function(a,i){a.forEach(function(n){LO.push({n:n,k:na(n),kv:i+1,old:true})})});
+ L.sort(function(a,b){return b.k.length-a.k.length});LO.sort(function(a,b){return b.k.length-a.k.length});
+ var B='(?![a-z0-9])';
+ function look(text){
+  var t=na(text);if(!t.trim())return null;
+  if(/\btinh\s/.test(t)&&t.indexOf('hai phong')<0&&!/tinh hai duong/.test(t))return null;
+  if(/(thanh pho|tp\.?) ?(ha noi|ho chi minh|da nang|can tho|hue)\b/.test(t)&&t.indexOf('hai phong')<0)return null;
+  var i,m,x;
+  for(i=0;i<L.length;i++){x=L[i];m=new RegExp('(^|[^a-z])(xa|phuong|p\\.|x\\.|dac khu) ?'+x.k+B).exec(t);if(m)return {x:x,how:(m[2]==='dac khu'?'đặc khu':m[2].indexOf('p')===0?'phường':'xã')}}
+  for(i=0;i<LO.length;i++){x=LO[i];m=new RegExp('(^|[^a-z])(huyen|quan|thi xa|thanh pho|tp\\.?) ?'+x.k+B).exec(t);if(m)return {x:x,how:{huyen:'huyện',quan:'quận','thi xa':'thị xã','thanh pho':'thành phố'}[m[2]]||'thành phố'}}
+  var t2=t.replace(/(^|[ ,;])(so nha|duong|pho|ngo|ngach|kiet|hem|thon|xom|to dan pho|to|khu|ap)\s+[^,;]*/g,' ');
+  for(i=0;i<L.length;i++){x=L[i];m=new RegExp('(^|[^a-z])'+x.k+B).exec(t2);if(m)return {x:x,how:'',guess:true}}
+  return null}
+ W.kvLookup=look;
+ if(!D.getElementById('kvCss')){var cs=D.createElement('style');cs.id='kvCss';cs.textContent='.kvh{margin-top:5px;font-size:12.5px;line-height:1.45;padding:6px 10px;border-radius:10px;background:#eaf2ff;color:#173a6b;border:1px solid #cfe0fb}.kvh b{font-weight:700}.kvh .kvw{color:#8a5a00}.kvh button{margin:4px 6px 0 0;font-size:12px;padding:3px 10px;border-radius:999px;border:1px solid #9dbcf0;background:#fff;color:#173a6b;cursor:pointer}.kvh button:hover{background:#dbe8ff}[data-theme=dark] .kvh{background:#152a4d;color:#dbe7ff;border-color:#2a4a7d}[data-theme=dark] .kvh button{background:#0f1d36;color:#dbe7ff;border-color:#2a4a7d}';(D.head||D.documentElement).appendChild(cs)}
+ var VKS=function(k){return 'Viện kiểm sát nhân dân khu vực '+k+' - Hải Phòng'},TA=function(k){return 'Tòa án nhân dân khu vực '+k+' - Hải Phòng'};
+ var setv=function(id,v){var e=D.getElementById(id);if(!e)return false;e.value=v;['input','change'].forEach(function(t){e.dispatchEvent(new Event(t,{bubbles:true}))});return true};
+ function paint(inp){
+  var h=inp.nextElementSibling;if(!h||!h.classList||!h.classList.contains('kvh')){h=D.createElement('div');h.className='kvh';inp.parentNode.insertBefore(h,inp.nextSibling)}
+  var v=inp.value;if(h.dataset.v===v)return;h.dataset.v=v;
+  var r=look(v);if(!r){h.style.display='none';h.innerHTML='';return}
+  var x=r.x,k=x.kv,unit=(r.how?r.how+' ':'')+x.n;
+  h.style.display='';
+  h.innerHTML='📍 <b>'+esc(unit)+'</b>'+(x.old?' <span class="kvw">(đơn vị cũ)</span>':'')+' → thuộc <b>VKSND khu vực '+k+' - Hải Phòng</b> · <b>TAND khu vực '+k+' - Hải Phòng</b>'
+   +(x.old?'<div class="kvw">Địa chỉ ghi theo quận/huyện cũ — nên kiểm tra lại xã, phường mới.</div>':r.guess?'<div class="kvw">Đoán theo tên trong địa chỉ (không ghi rõ xã/phường) — nên kiểm tra lại.</div>':'')
+   +(FILL?'<div><button type="button" data-k="cqnhan">→ Cơ quan nhận đơn: VKSND KV'+k+'</button><button type="button" data-k="cqnhanTA">→ Cơ quan nhận đơn: TAND KV'+k+'</button><button type="button" data-k="cqhd">→ Hướng dẫn đến: TAND KV'+k+'</button></div>':'');
+  h.querySelectorAll('button').forEach(function(b){b.onclick=function(e){e.preventDefault();var ok=b.dataset.k==='cqnhan'?setv('cqnhan',VKS(k)):b.dataset.k==='cqnhanTA'?setv('cqnhan',TA(k)):setv('cqhd',TA(k));b.textContent=ok?'✓ Đã điền':'Không thấy ô cần điền'}})}
+ function scan(){SEL.forEach(function(s){D.querySelectorAll(s).forEach(function(inp){if(inp.offsetParent!==null||inp.value)paint(inp)})})}
+ D.addEventListener('input',function(e){var t=e.target;if(t&&t.matches&&SEL.some(function(s){return t.matches(s)}))paint(t)},true);
+ W.setInterval(scan,800);
+}
 function dmyKit(W,D,TOAST){
  var pad2=function(n){return (n<10?'0':'')+n};
  var isoToDmy=function(v){var m=String(v||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);return m?m[3]+'/'+m[2]+'/'+m[1]:''};
@@ -1356,6 +1395,7 @@ function dmyKit(W,D,TOAST){
  W.dmyEnhance=enh;W.isoToDmy=isoToDmy;W.dmyToIso=dmyToIso;
 }
 dmyKit(window,document,function(m){toast(m,'err',5000)});
+kvKit(window,document,['#fAddr'],false);
 
 boot();
 </script>
