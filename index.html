@@ -219,8 +219,8 @@ function noacc(s){return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]
 var NOTOK={authStatus:1,firstAdmin:1,login:1,ownerReset:1,googleLogin:1};
 var EXEC_URL='https://script.google.com/macros/s/AKfycbyTxvn-xHB6KuMet6BnhAImJTBQl6gD1O6L2RQShA6Zei94-KFqOZdt0P87gDO7dZMG5A/exec';
 var LOCAL=!(window.google&&google.script&&google.script.run);
-var RETRY={authStatus:1,startup:1,getBootstrap:1,getSheetData:1,getSheetMeta:1,getPhieuHtml:1,listUsers:1,getLog:1,listTrash:1},BUSY=0,QUIET='';
-function busy(p,fn){if((QUIET&&QUIET===fn)||fn==='listFixes')return p;var b=document.getElementById('busy');if(!b){b=document.createElement('div');b.id='busy';document.body.appendChild(b)}BUSY++;b.classList.add('on');return p.finally(function(){BUSY--;if(BUSY<=0){BUSY=0;b.classList.remove('on')}})}
+var RETRY={getPhieuStore:1,authStatus:1,startup:1,getBootstrap:1,getSheetData:1,getSheetMeta:1,getPhieuHtml:1,listUsers:1,getLog:1,listTrash:1},BUSY=0,QUIET='';
+function busy(p,fn){if((QUIET&&QUIET===fn)||fn==='listFixes'||fn==='getPhieuStore'||fn==='putPhieuHist'||fn==='putPhieuSettings')return p;var b=document.getElementById('busy');if(!b){b=document.createElement('div');b.id='busy';document.body.appendChild(b)}BUSY++;b.classList.add('on');return p.finally(function(){BUSY--;if(BUSY<=0){BUSY=0;b.classList.remove('on')}})}
 function run(fn){var a=[].slice.call(arguments,1);if(!NOTOK[fn])a.unshift(S.token||'');
  function bad(e){var m=(e&&e.message)||String(e);if(/Phiên đăng nhập/.test(m)&&S.token){S.token='';ssSet('sd_tok','');cacheClear();showLogin()}return new Error(m)}
  function once(){
@@ -833,7 +833,7 @@ function openRow(n){
   $('#dSame').onclick=function(){closeDrawer();S.f.q=r.name;$('#gq').value=r.name;show('list');renderList()};
 }
 function nextStt(){var mx=0;S.rows.slice(-40).forEach(function(r){if(r.stt>mx)mx=r.stt});return mx+1}
-var APP_VER='41 · 23/11/2026';
+var APP_VER='42 · 23/11/2026';
 function toISO(x){x=String(x||'').trim();if(/^\d{4}-\d{2}-\d{2}$/.test(x))return x;var m=x.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2}|\d{4})$/);if(!m)return '';var y=m[3].length===2?'20'+m[3]:m[3],mo=+m[2],da=+m[1];if(mo<1||mo>12||da<1||da>31)return '';return y+'-'+pad(mo)+'-'+pad(da)}
 function whoList(){var a=((S.boot&&S.boot.handlers)||[]).map(function(x){return x.h});return uniq(a.concat(S.rows.map(function(x){return x.who})).filter(function(x){return x&&x!=='(Chưa ghi)'}))}
 function ksvOpts(cur){var hs=(S.boot&&S.boot.handlers)||[],seen={},o='<option value="">— Chưa phân công —</option>';cur=String(cur||'').trim();
@@ -954,10 +954,21 @@ async function phieuSrc(){
   if(c&&k){try{var ks=await c.keys();for(var i=0;i<ks.length;i++)await c.delete(ks[i]);await c.put(k,new Response(html,{headers:{'Content-Type':'text/html; charset=utf-8'}}))}catch(e){}}
   return html}
 function warmPhieu(){if(!(S.boot&&S.boot.phieu)||!(isAdm()||PM().phieu))return;setTimeout(function(){if(PH.url||PH.p)return;QUIET='getPhieuHtml';ensurePhieu().then(function(){QUIET=''})},5000)}
+async function loadPhStore(){if(!(S.boot&&S.boot.user))return null;try{return await Promise.race([run('getPhieuStore'),new Promise(function(r){setTimeout(function(){r(null)},25000)})])}catch(e){return null}}
+var PHQ=Promise.resolve();
+function phSyncPush(d){PHQ=PHQ.then(async function(){try{
+  if(d.settings!=null)await run('putPhieuSettings',String(d.settings));
+  var up=d.up||[],del=d.del||[],i=0,first=true;
+  if(!up.length&&!del.length)return;
+  while(first||i<up.length){var ch=[],sz=0;while(i<up.length&&ch.length<300){var j=JSON.stringify(up[i]).length;if(ch.length&&sz+j>1500000)break;ch.push(up[i]);sz+=j;i++}
+    await run('putPhieuHist',{up:ch,del:first?del:[]});first=false}
+}catch(e){toast('Chưa đồng bộ được lịch sử Tạo phiếu lên máy chủ ('+e.message+'). Lần mở sau app sẽ tự gửi lại.','err',8000)}})}
 async function ensurePhieu0(){
   PH.loading=true;
   try{
+    var stP=loadPhStore();
     var html=await phieuSrc();
+    var store=await stP;
     var dk='<script>('+dmyKit.toString()+')(window,document,null)<'+'/script>';
     var kvs='<script>('+kvKit.toString()+')(window,document,["#diachi",".pp-diachi"],true)<'+'/script>';
     var head=dk+kvs+'<script>try{if(!'+LOCAL+'&&window.top!==window.self)window.showDirectoryPicker=undefined;}catch(e){}try{window.localStorage.getItem("t")}catch(e){var _m={};Object.defineProperty(window,"localStorage",{value:{getItem:function(k){return k in _m?_m[k]:null},setItem:function(k,v){_m[k]=String(v)},removeItem:function(k){delete _m[k]},clear:function(){_m={}}}})}'+'<'+'/script>';
@@ -1008,6 +1019,7 @@ async function ensurePhieu0(){
      +'})()}'
      +'if(!solo)document.addEventListener("click",function(e){var t=e.target&&e.target.closest&&e.target.closest("#btnGQThuMuc,#btnTkDir,#btnLuuTKDir");if(t){e.stopPropagation();e.preventDefault();P.postMessage({type:"gqd-needwin"},"*")}},true);'
      +'window.addEventListener("load",function(){document.body.appendChild(b);P.postMessage({type:"gqd-ready"},"*")});})();'+'<'+'/script>';
+    if(store)head+='<script>('+phSyncKit.toString()+')(window,'+JSON.stringify(S.boot.user.username)+','+JSON.stringify(store).replace(/</g,'\\u003c')+')<'+'/script>';
     html=patchPhieu(html);
     var i=html.search(/<head[^>]*>/i);
     if(i>=0){var m=html.match(/<head[^>]*>/i)[0];html=html.slice(0,i+m.length)+head+html.slice(i+m.length)}else html=head+html;
@@ -1043,6 +1055,7 @@ function sendPrefill(target){
 }
 window.addEventListener('message',async function(ev){
   var f=$('#frPhieu'),d=ev.data||{},inF=!!(f&&ev.source===f.contentWindow),inW=!!(PH.win&&ev.source===PH.win);if(!inF&&!inW&&ev.source&&ev.source!==window){try{if(ev.source.opener===window){inW=true;PH.win=ev.source}}catch(e){}}if(!inF&&!inW)return;
+  if(d.type==='gqd-sync'){phSyncPush(d);return}
   if(d.type==='gqd-ready'){if(inF)f.setAttribute('data-ready','1');if(S.ctx)sendPrefill(inW?PH.win:null)}
   if(d.type==='gqd-needwin'){toast('Lưu vào thư mục tháng cần cửa sổ riêng — đang mở…','ok');openPhieuWin()}
   if(d.type==='gqd-done'){
@@ -1381,6 +1394,44 @@ function kvKit(W,D,SEL,FILL){
  function scan(){SEL.forEach(function(s){D.querySelectorAll(s).forEach(function(inp){if(inp.offsetParent!==null||inp.value)paint(inp)})})}
  D.addEventListener('input',function(e){var t=e.target;if(t&&t.matches&&SEL.some(function(s){return t.matches(s)}))paint(t)},true);
  W.setInterval(scan,800);
+}
+/* Đồng bộ lịch sử & cài đặt công cụ Tạo phiếu theo tài khoản (dùng được trên mọi máy) */
+function phSyncKit(W,U,ST){
+ try{
+ if(!ST||!U)return;
+ var LS=W.localStorage;if(!(LS instanceof W.Storage))return;
+ var KH='gqd_history',KS='gqd_settings',KO='gqd_owner';
+ var P=(W.opener&&W.opener!==W)?W.opener:W.parent;if(!P||P===W)return;
+ var send=function(m){m.type='gqd-sync';try{P.postMessage(m,'*')}catch(e){}};
+ var ts=function(e){var t=(e&&e.sua&&e.sua.length?e.sua[e.sua.length-1].t:e&&(e.t||e.gio))||'';var m=String(t).match(/(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2}))?/);return m?new Date(+m[3],+m[2]-1,+m[1],+(m[4]||0),+(m[5]||0)).getTime():0};
+ var oSet=W.Storage.prototype.setItem,oRem=W.Storage.prototype.removeItem;
+ var owner=LS.getItem(KO),mine=!owner||owner===U,local=[];
+ if(!mine){var cur=LS.getItem(KH);if(cur)oSet.call(LS,'gqd_hist_bak_'+owner,cur);var cs=LS.getItem(KS);if(cs)oSet.call(LS,'gqd_set_bak_'+owner,cs);
+   var bk=LS.getItem('gqd_hist_bak_'+U);if(bk){try{local=JSON.parse(bk)||[]}catch(e){}LS.removeItem('gqd_hist_bak_'+U)}}
+ else{try{local=JSON.parse(LS.getItem(KH))||[]}catch(e){local=[]}}
+ local.forEach(function(e){if(e&&!e.id)e.id=(ts(e)||Date.now())+'_'+Math.random().toString(36).slice(2,7)});
+ var srv=ST.history||[],dead=ST.dead||{},byId={},out=[],up=[];
+ srv.forEach(function(e){if(e&&e.id)byId[e.id]=e});
+ local.forEach(function(e){if(!e||!e.id||dead[e.id])return;var s=byId[e.id];
+   if(!s){byId[e.id]=e;up.push(e);return}
+   if(JSON.stringify(s)!==JSON.stringify(e)&&ts(e)>ts(s)){byId[e.id]=e;up.push(e)}});
+ var seen={};
+ local.forEach(function(e){if(e&&e.id&&byId[e.id]&&!seen[e.id]){seen[e.id]=1;out.push(byId[e.id])}});
+ srv.forEach(function(e){if(e&&e.id&&!seen[e.id]){seen[e.id]=1;out.push(byId[e.id])}});
+ out.sort(function(a,b){return (parseInt(b.id,10)||0)-(parseInt(a.id,10)||0)});
+ oSet.call(LS,KH,JSON.stringify(out));oSet.call(LS,KO,U);
+ var snap={};out.forEach(function(e){snap[e.id]=JSON.stringify(e)});
+ if(up.length)send({up:up,del:[]});
+ if(ST.settings){oSet.call(LS,KS,typeof ST.settings==='string'?ST.settings:JSON.stringify(ST.settings))}
+ else if(mine){var ls0=LS.getItem(KS);if(ls0)send({settings:ls0})}
+ var diff=function(){var h=[];try{h=JSON.parse(LS.getItem(KH))||[]}catch(e){h=[]}
+   var now={},u=[],d=[];h.forEach(function(e){if(!e||!e.id)return;var j=JSON.stringify(e);now[e.id]=1;if(snap[e.id]!==j){u.push(e);snap[e.id]=j}});
+   Object.keys(snap).forEach(function(id){if(!now[id]){d.push(id);delete snap[id]}});
+   if(u.length||d.length)send({up:u,del:d})};
+ var tS=null;
+ W.Storage.prototype.setItem=function(k,v){var r=oSet.apply(this,arguments);if(this===LS){if(k===KH)diff();else if(k===KS){clearTimeout(tS);tS=setTimeout(function(){send({settings:LS.getItem(KS)})},800)}}return r};
+ W.Storage.prototype.removeItem=function(k){var r=oRem.apply(this,arguments);if(this===LS&&k===KH)diff();return r};
+ }catch(e){try{console.warn('phSync',e)}catch(x){}}
 }
 function dmyKit(W,D,TOAST){
  var pad2=function(n){return (n<10?'0':'')+n};
